@@ -21,7 +21,7 @@ a.l{color:var(--b);cursor:pointer;margin-right:6px}.tag{padding:2px 8px;border-r
 @media print{#side,#top,.bar,#m .box button,button{display:none!important}#main,#top{margin:0}#m{position:static;background:#fff}}
 </style></head><body>
 <div id="side"><h1>🏠 PG Manager ERP</h1><div id="nav"></div></div>
-<div id="top"><button id="hb" onclick="document.body.classList.toggle('sb')">☰</button><input id="q" placeholder="Search in current table…" oninput="Q=this.value;render()"><button class="s" onclick="lock()">🔒 Lock</button></div>
+<div id="top"><button id="hb" onclick="document.body.classList.toggle('sb')">☰</button><input id="q" placeholder="Search in current table…" oninput="Q=this.value;render()"><span id="sy" style="font-size:12px;color:#667"></span><button class="s" onclick="lock()">🔒 Lock</button></div>
 <div id="main"></div><div id="m" hidden></div><div id="lk"></div>
 <script>
 const $=s=>document.querySelector(s);let S,db,V='dash',Q='',RM='',SF='all',RP='r1',RF='',RT='',RS='',LR,tmr;
@@ -33,10 +33,10 @@ const uid=p=>p+(S.seq[p]=(S.seq[p]||0)+1);
 const openDB=()=>new Promise(r=>{const q=indexedDB.open('pgerp',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onsuccess=()=>{db=q.result;r()}});
 const load=()=>new Promise(r=>{const q=db.transaction('k').objectStore('k').get('s');q.onsuccess=()=>r(q.result)});
 const save=()=>db.transaction('k','readwrite').objectStore('k').put(S,'s');
-const commit=a=>{S.log.push({t:new Date().toLocaleString(),u:S.cfg.user,a});save();render()};
+const commit=a=>{S.log.push({t:new Date().toLocaleString(),u:S.cfg.user,a});S.rev=Date.now();save();render();sched()};
 const H=async s=>{try{return[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pg'+s)))].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=0;for(const c of 'pg'+s)h=(h*31+c.charCodeAt(0))|0;return'f'+h}};
 function lock(){clearTimeout(tmr);$('#m').hidden=true;const k=$('#lk');k.hidden=false;k.innerHTML=`<form class="box" id="lf"><h3>PG Manager ERP</h3><p>${S.cfg.pin?'Enter PIN to unlock':'First run: set an app PIN (min 4 chars) and your name'}</p>${S.cfg.pin?'':'<input id="un" placeholder="Your name" value="Manager">'}<input id="pn" type="password" placeholder="PIN" autofocus><button>${S.cfg.pin?'Unlock':'Set PIN'}</button></form>`;
-$('#lf').onsubmit=async e=>{e.preventDefault();const p=$('#pn').value,h=await H(p);if(!S.cfg.pin){if(p.length<4)return alert('PIN needs 4+ characters');S.cfg.pin=h;S.cfg.user=$('#un').value||'Manager';save()}else if(h!==S.cfg.pin)return alert('Wrong PIN');k.hidden=true;bump();render()}}
+$('#lf').onsubmit=async e=>{e.preventDefault();const p=$('#pn').value,h=await H(p);if(!S.cfg.pin){if(p.length<4)return alert('PIN needs 4+ characters');S.cfg.pin=h;S.cfg.user=$('#un').value||'Manager';save()}else if(h!==S.cfg.pin)return alert('Wrong PIN');k.hidden=true;bump();render();sync()}}
 const bump=()=>{clearTimeout(tmr);tmr=setTimeout(lock,(S.cfg.lock||5)*60000)};['click','keydown','touchstart'].forEach(e=>addEventListener(e,()=>{if($('#lk').hidden)bump()}));
 // ---- accounting core (all money in integer paise)
 const stuOf=id=>S.stu.find(s=>s.id==id)||{name:'-'},roomOf=id=>S.rooms.find(r=>r.id==id)||{no:'-'};
@@ -120,7 +120,7 @@ own(){const o=own();let run=0;const rows=[...S.tx.filter(t=>['rent','advance','o
 return`<h2>Owner Account</h2>${bar('<button onclick="rem()">Record remittance to owner</button>')}${cards([['Rent collected for owner',R(o.rn)],['Advance + other receipts',R(o.ad+o.ot)],['Expenses paid by owner',R(o.O)],['Expenses paid by manager',R(o.M)],['Reimbursements received',R(o.rm)],['Remitted to owner',R(o.rt)],['Deposit liability (held separately)',R(o.dep)],['Manager receivable (pending reimb.)',R(o.pend),'red'],[o.net>=0?'NET PAYABLE TO OWNER':'NET RECEIVABLE FROM OWNER',R(Math.abs(o.net)),o.net>=0?'':'red']])}<p>Net = rent + advance + other receipts + reimbursements − manager-paid expenses − remittances. Deposits excluded (liability).</p>`+tbl(['Date','Ref','Item','Funds in','Funds out','Net payable to owner'],rows)},
 rep(){const keys=Object.keys(REP);const [h,r,d]=REP[RP][1]();let rows=r;if(d>=0)rows=r.filter(x=>inR(x[d]));LR=[REP[RP][0],h,rows];
 return`<h2>Reports</h2>${bar(sel(keys.map(k=>[k,REP[k][0]]),RP,"RP=this.value;render()")+`From <input type="date" value="${RF}" onchange="RF=this.value;render()"> To <input type="date" value="${RT}" onchange="RT=this.value;render()">`+(RP=='r7'?sel([['','Select student'],...sopt()],RS,"RS=this.value;render()"):'')+'<button onclick="print()">Print / PDF</button><button onclick="csv()">Export CSV</button>')}<h3>${REP[RP][0]}</h3>`+tbl(h,rows)},
-set(){return`<h2>Settings & Backup</h2>${bar(`<button onclick="bk()">Download JSON backup</button><label class="b">Restore backup<input type="file" accept=".json" hidden onchange="rs(this)"></label><button class="s" onclick="sample()">Load sample data</button><button class="d" onclick="wipe()">Erase all data</button><button class="s" onclick="cfg()">PIN / User / Lock timer</button>`)}
+set(){return`<h2>Settings & Backup</h2>${bar(`<button onclick="bk()">Download JSON backup</button><label class="b">Restore backup<input type="file" accept=".json" hidden onchange="rs(this)"></label><button class="s" onclick="sample()">Load sample data</button><button class="d" onclick="wipe()">Erase all data</button><button class="s" onclick="cfg()">PIN / User / Lock timer</button><button onclick="cloud()">☁ Cloud sync login</button><button class="s" onclick="sync()">Sync now</button><button class="s" onclick="out()">Sign out of cloud</button>`)}
 <div class="box" style="max-width:none"><b>Security notes:</b> data lives in this browser's IndexedDB, unencrypted. The PIN only gates the screen; it does not encrypt files or backups. Keep backup files (they contain Aadhaar uploads) in protected storage and use device-level encryption. Deposits are tracked as liabilities, never income. No data leaves this device.</div><h4>Audit log</h4>`+tbl(['Time','User','Action'],S.log.slice().reverse().slice(0,300).map(l=>[l.t,E(l.u),E(l.a)]))}};
 function rem(){fm('Remit to owner',[{k:'date',l:'Date',t:'date',v:td()},{k:'amt',l:'Amount (₹)',t:'number',r:1},{k:'mode',l:'Mode',t:'select',o:['Cash','UPI','Bank Transfer']},{k:'ref',l:'Reference'}],o=>{if(P(o.amt)<=0)return'Invalid';addTx({...o,type:'remit',amt:P(o.amt),desc:'Remittance to owner'});commit('Remittance')})}
 function cfg(){fm('Settings',[{k:'user',l:'Your name (audit log)',v:S.cfg.user},{k:'lock',l:'Auto-lock after (minutes)',t:'number',v:S.cfg.lock},{k:'pin',l:'New PIN (leave blank to keep)'}],async o=>{S.cfg.user=o.user||'Manager';S.cfg.lock=+o.lock||5;if(o.pin){if(o.pin.length<4)return'PIN min 4';S.cfg.pin=await H(o.pin)}commit('Settings changed')})}
@@ -152,8 +152,27 @@ RM=pm;gen(1);RM=m;gen(1);const dp=(i)=>S.dues.find(x=>x.stu==S.stu[i].id&&x.m==p
 addTx({date:pm+'-04',type:'rent',amt:dp(0).amt,stu:S.stu[0].id,dm:dp(0).id,m:pm,mode:'Cash'});addTx({date:pm+'-08',type:'rent',amt:300000,stu:S.stu[1].id,dm:dp(1).id,m:pm,mode:'UPI',ref:'SAMPLE123'});
 [[pm+'-10','Electricity','Monthly bill',840000,'Manager'],[pm+'-12','Plumbing','Tap repair',120000,'Owner'],[pm+'-15','Internet/Wi-Fi','Broadband',90000,'Manager']].forEach((x,i)=>{const id=uid('E');S.exp.push({id,date:x[0],cat:x[1],desc:x[2]+' (SAMPLE)',vendor:'Vendor',amt:x[3],paidBy:x[4],mode:'UPI',reim:''});if(i==2){S.exp[2].reim=pm+'-20';addTx({date:pm+'-20',type:'reimb',amt:x[3],exp:id,desc:'Reimbursement'})}});
 commit('Loaded sample data')}
+// ---- cloud sync (Supabase REST, no library). Session/URL/key kept in localStorage.
+const CL=()=>JSON.parse(localStorage.getItem('pgcl')||'{}'),setCL=o=>localStorage.setItem('pgcl',JSON.stringify(o));
+const sy=t=>{const e=$('#sy');if(e)e.textContent=t};
+function sess(c,j){c={...c,access:j.access_token,refresh:j.refresh_token,exp:Date.now()+j.expires_in*1000};if(j.user)c.uid=j.user.id;setCL(c);return c}
+async function api(p,o={}){let c=CL();if(!c.access)throw'Not signed in';
+if(Date.now()>c.exp-60000){const r=await fetch(c.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:c.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:c.refresh})}),j=await r.json();if(!r.ok)throw'Session expired - sign in again (Settings)';c=sess(c,j)}
+const r=await fetch(c.url+p,{...o,headers:{apikey:c.key,Authorization:'Bearer '+c.access,'Content-Type':'application/json',...o.headers}});if(!r.ok)throw'Cloud error '+r.status+' '+(await r.text()).slice(0,100);return r.status==204?null:r.json()}
+async function push(){const c=CL(),d={...S,cfg:undefined};if(!c.files)d.files={};S.rev=S.rev||Date.now();await api('/rest/v1/pg_data?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:c.uid,data:d,rev:S.rev})})}
+let busy=0,tm2;const sched=()=>{clearTimeout(tm2);if(CL().access)tm2=setTimeout(()=>sync(),1500)};
+async function sync(first){if(busy||!CL().access||!$('#lk').hidden)return;busy=1;try{const c=CL(),r=(await api('/rest/v1/pg_data?select=rev,data&user_id=eq.'+c.uid))[0];let pl=r&&r.rev>(S.rev||0);
+if(first&&r)pl=!S.stu.length||confirm('Cloud already has data.\nOK = use cloud data (replaces this device).\nCancel = overwrite cloud with this device.');
+if(pl){if($('#m').hidden||first){const k={cfg:S.cfg,files:S.files};S={...dflt(),...r.data,rev:r.rev};S.cfg=k.cfg;S.files=c.files?{...k.files,...(r.data.files||{})}:k.files;save();render()}else{busy=0;return}}
+else if(!r||(S.rev||0)>r.rev||first){if(first)S.rev=Date.now();save();await push()}
+sy('☁ Synced '+new Date().toLocaleTimeString().slice(0,5))}catch(e){sy('☁ Offline: '+(typeof e=='string'?e:'network'))}busy=0}
+function cloud(){const c=CL();fm('Cloud sync (Supabase)',[{k:'url',l:'Project URL',v:c.url},{k:'key',l:'Anon (public) key - never service_role',v:c.key},{k:'email',l:'Email',t:'email',v:c.email,r:1},{k:'pw',l:'Password (min 6)',t:'password',r:1},{k:'mode',l:'Action',t:'select',o:[['in','Sign in'],['up','Create account (first time)']]},{k:'files',l:'Sync uploaded documents (Aadhaar etc.)',t:'select',o:[['','No - keep on this device only'],['1','Yes - store in my Supabase']],v:c.files?'1':''}],async o=>{
+const url=o.url.trim().replace(/\/$/,''),key=o.key.trim();try{const r=await fetch(url+(o.mode=='up'?'/auth/v1/signup':'/auth/v1/token?grant_type=password'),{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({email:o.email,password:o.pw})}),j=await r.json();
+if(!r.ok)return j.msg||j.error_description||'Login failed';if(!j.access_token)return'Account created. Confirm the email Supabase sent, then choose Sign in.';
+setCL({url,key,email:o.email,files:!!o.files});sess(CL(),j);await sync(1);commit('Cloud sync connected')}catch(e){return'Could not connect: '+e}})}
+const out=()=>{const c=CL();setCL({url:c.url,key:c.key,email:c.email});sy('☁ Not connected');alert('Signed out of cloud. Data remains on this device.')};
 const go=v=>{V=v;Q='';$('#q').value='';document.body.classList.remove('sb');render()};
 const NAV=[['dash','Dashboard'],['stu','Students'],['room','Rooms & Beds'],['rent','Rent Management'],['dep','Security Deposits'],['exp','Expenses'],['tx','Transactions'],['own','Owner Account'],['rep','Reports'],['set','Settings & Backup']];
 function render(){if(!S)return;RM=RM||mo();$('#nav').innerHTML=NAV.map(n=>`<a class="${n[0]==V?'on':''}" onclick="go('${n[0]}')">${n[1]}</a>`).join('');$('#main').innerHTML=VW[V]()}
-(async()=>{await openDB();S=(await load())||dflt();S.cfg.lock=S.cfg.lock||5;lock()})();
+(async()=>{await openDB();S=(await load())||dflt();S.cfg.lock=S.cfg.lock||5;lock();sy(CL().access?'☁ Connected':'☁ Not connected');setInterval(()=>sync(),15000);addEventListener('online',()=>sync());document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})})();
 </script></body></html>
